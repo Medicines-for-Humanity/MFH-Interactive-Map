@@ -1,0 +1,1329 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>Medicines for Humanity — Live Interactive Project Map</title>
+<link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet"/>
+<link href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" rel="stylesheet"/>
+<link href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" rel="stylesheet"/>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Arial, Helvetica, sans-serif; color:#24323d; background:#f7f8f7; }
+  .wrap { max-width: 1400px; margin:auto; padding:24px; }
+  h1 { margin:0 0 6px; font-size:30px; line-height:1.15; }
+  .sub { margin:0 0 18px; color:#5c6870; }
+  .controls { background:white; border:1px solid #dfe4e2; border-radius:12px; padding:14px 16px; margin-bottom:14px; }
+  .controls strong { display:block; margin-bottom:10px; }
+  .filters { display:flex; flex-wrap:wrap; gap:8px; }
+  .filter {
+    border:2px solid #7d8985; background:white; border-radius:999px; padding:10px 14px;
+    cursor:pointer; font-size:16px; font-weight:600; min-height:44px; color:#24323d;
+  }
+  .filter:hover { box-shadow:0 0 0 2px rgba(36,50,61,.08); }
+  .filter.active { color:white; }
+  .filter.active::before { content:"✓ "; font-weight:700; }
+  .filter-all.active { background:#24323d; border-color:#24323d; }
+  .filter-clinical { border-color:#1f5a94; }
+  .filter-clinical.active { background:#1f5a94; border-color:#1f5a94; }
+  .filter-community { border-color:#087f75; }
+  .filter-community.active { background:#087f75; border-color:#087f75; }
+  .filter-nutrition { border-color:#b75b00; }
+  .filter-nutrition.active { background:#b75b00; border-color:#b75b00; }
+  .filter-capacity { border-color:#72509a; }
+  .filter-capacity.active { background:#72509a; border-color:#72509a; }
+  .filter-wash { border-color:#087ea4; }
+  .filter-wash.active { background:#087ea4; border-color:#087ea4; }
+  .filter-emergency { border-color:#9a3543; }
+  .filter-emergency.active { background:#9a3543; border-color:#9a3543; }
+  .meta { margin-top:10px; font-size:13px; color:#66727a; }
+  #map { height:70vh; min-height:520px; border:1px solid #dfe4e2; border-radius:12px; overflow:hidden; background:#e8ecea; }
+  .popup h3 { margin:0 0 7px; font-size:17px; }
+  .popup .project { font-weight:600; margin-bottom:7px; }
+  .popup p { margin:4px 0; line-height:1.35; }
+  .tags { display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; }
+  .tag { border-radius:999px; padding:4px 8px; font-size:12px; font-weight:600; border:1px solid currentColor; }
+  .tag-clinical { color:#17466f; background:#eaf2fa; }
+  .tag-community { color:#06655d; background:#e7f5f2; }
+  .tag-nutrition { color:#874400; background:#fff1df; }
+  .tag-capacity { color:#573c76; background:#f1ebf7; }
+  .tag-wash { color:#08627e; background:#e6f4f8; }
+  .tag-emergency { color:#762835; background:#f9e9ec; }
+  .note { font-size:12px; color:#78838a; margin-top:10px; }
+
+  .map-layout { display:grid; grid-template-columns:320px minmax(0,1fr); gap:14px; align-items:stretch; }
+  .site-panel {
+    background:white; border:1px solid #dfe4e2; border-radius:12px; overflow:hidden;
+    min-height:520px; height:70vh; display:flex; flex-direction:column;
+  }
+  .site-panel-header { padding:14px 16px 10px; border-bottom:1px solid #e6eae8; }
+  .site-panel-header strong { display:block; margin-bottom:3px; }
+  .site-panel-count { font-size:12px; color:#78838a; }
+  .site-list { overflow:auto; padding:6px 0 12px; }
+  .country-group { border-bottom:1px solid #eef1f0; }
+  .country-toggle {
+    width:100%; border:0; background:white; padding:11px 14px; text-align:left;
+    font-weight:700; cursor:pointer; display:flex; justify-content:space-between; align-items:center;
+    color:#24323d; font-size:16px;
+  }
+  .country-toggle:hover { background:#f7f8f7; }
+  .country-sites { padding:0 8px 8px; }
+  .country-sites.collapsed { display:none; }
+  .site-item {
+    display:block; width:100%; border:0; background:transparent; text-align:left;
+    padding:10px 10px; border-radius:8px; cursor:pointer; color:#34444f; font-size:15px; min-height:44px;
+  }
+  .site-item:hover { background:#eef1f0; }
+  .site-item .site-name { display:block; font-weight:600; }
+  .site-item .site-meta { display:block; margin-top:2px; color:#78838a; font-size:11px; line-height:1.25; }
+  .mobile-site-toggle {
+    display:none; width:100%; margin-bottom:10px; border:1px solid #aeb8b5; background:white;
+    border-radius:10px; padding:10px 12px; font-weight:700; cursor:pointer; color:#24323d;
+  }
+  @media (max-width:700px) {
+    .wrap { padding:12px; }
+    h1 { font-size:24px; }
+    .map-layout { display:block; }
+    .mobile-site-toggle { display:block; }
+    .site-panel { display:none; height:46vh; min-height:300px; margin-bottom:10px; }
+    .site-panel.open { display:flex; }
+    #map { height:68vh; min-height:430px; }
+    .filter { font-size:13px; padding:7px 10px; }
+  }
+
+  /* Consistent cluster styling: numbered circle = multiple MFH sites */
+  .marker-cluster-small,
+  .marker-cluster-medium,
+  .marker-cluster-large {
+    background: rgba(26, 70, 141, 0.22) !important;
+  }
+  .marker-cluster-small div,
+  .marker-cluster-medium div,
+  .marker-cluster-large div {
+    background: #1a468d !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    font-size: 14px !important;
+  }
+
+
+  .filter-all { border-width:3px; padding-left:18px; padding-right:18px; }
+  .clear-filters {
+    display:none; margin-top:10px; border:0; background:transparent; color:#24323d;
+    text-decoration:underline; font-size:15px; font-weight:600; cursor:pointer; padding:6px 2px;
+  }
+  .clear-filters.visible { display:inline-block; }
+  .site-item .site-meta { color:#56636b !important; font-size:13px !important; }
+  .site-item:hover, .site-item:focus-visible {
+    background:#e6ece9 !important; outline:2px solid #24323d; outline-offset:-2px;
+  }
+  .site-item.selected {
+    background:#dfe8e4 !important; box-shadow:inset 4px 0 0 #24323d;
+  }
+  .country-toggle { background:#f4f6f5 !important; }
+  .country-toggle:hover, .country-toggle:focus-visible { background:#e8ecea !important; outline:2px solid #24323d; }
+  .leaflet-control-fullmap a {
+    width:30px; height:30px; line-height:30px; display:block; text-align:center;
+    font-size:18px; font-weight:700; text-decoration:none; color:#24323d; background:white;
+  }
+  .leaflet-control-fullmap a:hover { background:#f4f6f5; }
+
+
+  /* Stronger accessibility/usability pass */
+  .filter-all {
+    border:3px solid #24323d !important;
+    background:#24323d !important;
+    color:#fff !important;
+    padding:11px 20px !important;
+    font-weight:700 !important;
+  }
+  .filter-all:not(.active) {
+    background:#fff !important;
+    color:#24323d !important;
+  }
+
+  .clear-filters {
+    display:none;
+    margin-top:12px;
+    border:2px solid #24323d;
+    background:#fff;
+    color:#24323d;
+    border-radius:8px;
+    font-size:15px;
+    font-weight:700;
+    min-height:40px;
+    padding:7px 12px;
+    cursor:pointer;
+  }
+  .clear-filters.visible { display:inline-block !important; }
+
+  .country-toggle {
+    background:#edf1ef !important;
+    border-radius:7px !important;
+    margin-top:3px;
+  }
+
+  .site-item {
+    transition:background .12s ease, box-shadow .12s ease;
+  }
+  .site-item:hover,
+  .site-item:focus-visible {
+    background:#dfe8e4 !important;
+    box-shadow:inset 4px 0 0 #24323d !important;
+    outline:none !important;
+  }
+  .site-item.selected {
+    background:#cfded7 !important;
+    box-shadow:inset 5px 0 0 #24323d !important;
+  }
+  .site-item .site-meta {
+    color:#46545d !important;
+    font-size:13px !important;
+    margin-top:3px !important;
+  }
+
+  .leaflet-control-fullmap a {
+    width:32px !important;
+    height:32px !important;
+    line-height:32px !important;
+    font-size:19px !important;
+    font-weight:700 !important;
+    color:#24323d !important;
+    background:#fff !important;
+  }
+
+
+  .reach-controls {
+    background:#fff; border:1px solid #dfe4e2; border-radius:12px;
+    padding:12px 16px; margin-bottom:14px; display:flex; flex-wrap:wrap;
+    gap:10px; align-items:center;
+  }
+  .reach-controls strong { margin-right:4px; }
+  .l4h-toggle {
+    min-height:44px; border:2px solid #24323d; border-radius:999px;
+    background:#fff; color:#24323d; padding:9px 14px; font-size:16px;
+    font-weight:700; cursor:pointer;
+  }
+  .l4h-toggle.active { background:#24323d; color:#fff; }
+  .l4h-toggle.active::before { content:"✓ "; }
+  .l4h-note { color:#56636b; font-size:13px; flex-basis:100%; }
+  .l4h-country { cursor:pointer; }
+
+
+.site-hover-tooltip {
+  font-size: 13px;
+  font-weight: 700;
+  color: #24323d;
+  background: #fff;
+  border: 1px solid rgba(36,50,61,.18);
+  border-radius: 5px;
+  box-shadow: 0 2px 7px rgba(0,0,0,.16);
+  padding: 5px 8px;
+}
+.site-hover-tooltip:before {
+  border-top-color: #fff !important;
+}
+
+.l4h-country-label {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: #34414a;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.05;
+  text-align: center;
+  text-shadow:
+    -1px -1px 0 rgba(255,255,255,.95),
+     1px -1px 0 rgba(255,255,255,.95),
+    -1px  1px 0 rgba(255,255,255,.95),
+     1px  1px 0 rgba(255,255,255,.95),
+     0 0 3px rgba(255,255,255,.95);
+  white-space: normal;
+}
+.l4h-hover-tooltip {
+  background: #ffffff;
+  border: 1px solid rgba(38,50,59,.18);
+  border-radius: 5px;
+  box-shadow: 0 2px 7px rgba(0,0,0,.16);
+  color: #26323b;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 8px;
+}
+  .pharmacy-controls { margin:10px 6px 8px; padding:11px 12px; border-top:1px solid #dce3e9; background:#fff8f0; border-radius:7px; font-size:13px; }
+  .pharmacy-controls label { font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:7px; }
+  .pharmacy-controls input { accent-color:#f78d29; width:16px; height:16px; }
+  .pharmacy-controls span { display:block; color:#596875; margin-top:4px; font-size:12px; }
+  .pharmacy-article { display:inline-flex; align-items:center; gap:4px; margin-top:9px; font-size:12px; font-weight:650; color:#1a468d; text-decoration:underline; text-underline-offset:2px; }
+  .pharmacy-article:hover { color:#12315f; }
+  .pharmacy-symbol { background:#f78d29; color:#fff; width:26px; height:26px; display:flex; align-items:center; justify-content:center; border-radius:50%; border:2px solid white; box-shadow:0 1px 5px #0005; font-size:16px; font-weight:700; }
+  .pharmacy-cluster { background:#f78d29; color:white; border:3px solid white; box-shadow:0 1px 6px #0005; border-radius:50%; width:38px; height:38px; display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .pharmacy-label { background:#fff; border:1px solid #f78d29; color:#623700; font-weight:700; border-radius:5px; padding:3px 6px; box-shadow:0 1px 3px #0002; }
+  .pharmacy-label:before { display:none; }
+
+  .history-controls { margin-top:12px; padding-top:12px; border-top:1px solid #e1e6eb; }
+  .history-controls strong { display:block; margin-bottom:8px; }
+  .history-buttons { display:flex; gap:8px; flex-wrap:wrap; }
+  .history-toggle { border:1px solid #cbd3dc; background:#fff; border-radius:8px; padding:8px 11px; font-size:13px; font-weight:650; color:#283849; cursor:pointer; }
+  .history-toggle.active { color:#fff; }
+  #formerToggle.active { background:#747e8b; border-color:#747e8b; }
+  #graduatedToggle.active { background:#27876d; border-color:#27876d; }
+  .history-note { display:block; margin-top:7px; font-size:12px; color:#607080; }
+  .historical-sidebar { border-top:1px solid #dce3e9; padding:12px 12px 15px; }
+  .historical-sidebar strong { display:block; font-size:13px; margin-bottom:6px; }
+  .historical-sidebar button { display:block; width:100%; text-align:left; border:0; border-radius:5px; background:transparent; padding:7px 5px; cursor:pointer; color:#344253; font-size:12px; }
+  .historical-sidebar button:hover { background:#edf1f4; }
+  .historical-sidebar .historical-sub { color:#687684; font-size:11px; }
+  .historical-pin { width:22px; height:22px; border-radius:50%; border:2px solid white; box-shadow:0 1px 5px #0005; }
+  .historical-country { width:32px; height:32px; border:2px dashed #747e8b; border-radius:50%; background:rgba(116,126,139,.18); color:#606c79; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:19px; box-sizing:border-box; }
+  .brand-logo { display:block; width:min(195px, 100%); height:auto; margin:0 0 9px; }
+  .brand-logo-link { display:inline-block; max-width:100%; }
+  .brand-logo-link:focus-visible { outline:2px solid #1a468d; outline-offset:5px; border-radius:3px; }
+
+/* The history and learning controls remain accessible together. */
+#learningControls,#historyControls {display:flex;}
+.mobile-mode-nav {display:none;}
+@media(max-width:700px){
+ .mobile-mode-nav {display:flex;flex-direction:column;gap:8px;margin-bottom:12px;}
+ .mobile-mode-nav .quick-tab {display:block;width:100%;text-align:left;}
+}
+/* Clear navigation and phone-first layout */
+.quick-nav {display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin:0 0 14px;}
+.quick-tab,.reset-map {min-height:46px; border:2px solid #c9d3d9; border-radius:10px; background:#fff; padding:10px 14px; font-size:15px; font-weight:700; color:#24323d; cursor:pointer;}
+.quick-tab.active {background:#1a468d; color:#fff; border-color:#1a468d;}
+.reset-map {margin-left:auto; border-color:#24323d;}
+.quick-tab:focus-visible,.reset-map:focus-visible,#mobileFiltersToggle:focus-visible,.mobile-site-toggle:focus-visible {outline:3px solid #f3c84b;outline-offset:2px;}
+.mobile-actions {display:none;}
+.site-panel-header strong {font-size:17px;}
+.site-panel-count {font-size:14px;}
+.map-legend {position:absolute;right:12px;bottom:24px;z-index:600;background:rgba(255,255,255,.96);border:1px solid #cdd7d6;border-radius:9px;padding:8px 10px;max-width:210px;box-shadow:0 2px 7px #0002;font-size:12px;}
+.map-legend summary {font-weight:700;cursor:pointer;font-size:13px;}
+.map-legend .legend-row {display:flex;align-items:center;gap:8px;margin-top:8px;}
+.legend-dot {width:12px;height:12px;border-radius:50%;flex:none;}
+@media(max-width:700px){
+ .wrap {padding:12px;}
+ .brand-logo {width:min(155px,100%);}
+ .sub {font-size:14px;line-height:1.5;margin-bottom:12px;}
+ .quick-nav {display:none;}
+ .mobile-actions {display:flex;gap:8px;margin-bottom:12px;}
+ .mobile-actions button {min-height:48px;flex:1;font-size:15px;font-weight:700;border-radius:9px;padding:8px 10px;cursor:pointer;}
+ #mobileFiltersToggle {background:#1a468d;border:2px solid #1a468d;color:#fff;}
+ .mobile-actions .reset-map {margin:0;}
+ .explore-controls {display:none;}
+ .explore-controls.open {display:block;}
+ .map-layout {display:flex;flex-direction:column;gap:10px;}
+ #map {order:0;height:57vh;min-height:340px;max-height:580px;touch-action:pan-y;}
+ .mobile-site-toggle {display:block;order:1;min-height:48px;font-size:16px;margin:0;}
+ .site-panel {order:2;display:none;min-height:0;height:auto;max-height:390px;margin:0;}
+ .site-panel.open {display:flex;}
+ .site-list {max-height:300px;}
+ .filter {font-size:15px;min-height:46px;padding:9px 12px;}
+ .map-legend {bottom:18px;right:8px;font-size:11px;max-width:155px;}
+ .map-legend:not([open]) {padding:8px;}
+}
+.desktop-reset-row {display:flex;justify-content:flex-end;margin:0 0 12px;}
+.desktop-reset-row .reset-map {margin-left:0;}
+@media(max-width:700px){.desktop-reset-row{display:none;}}
+
+/* Single continuous sidebar scroll: expanded country lists are never covered by the history controls. */
+.site-panel {overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;}
+.site-list {overflow:visible;flex:none;max-height:none;}
+.site-panel-header {flex:none;}
+.sidebar-feature {flex:none;}
+@media(max-width:700px){
+ .site-panel.open {max-height:65vh;overflow-y:auto;}
+ .site-list {max-height:none;overflow:visible;}
+}
+
+/* Streamlined layout: program filters directly above map; other layers in sidebar. */
+.sidebar-feature {padding:14px 12px 15px;border-top:1px solid #dce3e9;}
+.sidebar-feature-heading {font-size:16px;font-weight:800;color:#24323d;margin-bottom:10px;line-height:1.3;}
+.sidebar-accordion {display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;border:0;border-radius:7px;background:#edf1f0;color:#24323d;padding:12px 11px;margin:5px 0;font-size:14px;font-weight:700;cursor:pointer;text-align:left;}
+.sidebar-accordion:hover {background:#e3eae8;}
+.sidebar-accordion.active {background:#e0ebe5;}
+.sidebar-accordion>span:first-child {display:flex;align-items:center;gap:8px;}
+.status-dot {display:inline-block;width:10px;height:10px;flex:none;border-radius:50%;}
+.former-dot {background:#747e8b;}.graduated-dot {background:#27876d;}
+.accordion-end {display:flex;align-items:center;gap:8px;color:#4f606a;}
+.sidebar-accordion.active .accordion-chevron {transform:rotate(90deg);}
+.history-site-items {padding:1px 3px 8px 10px;}
+.history-site-items[hidden] {display:none;}
+.history-site-button {display:flex;flex-direction:column;width:100%;border:0;border-left:2px solid #dce3e9;background:transparent;padding:8px 10px;text-align:left;cursor:pointer;font-size:13px;color:#24323d;}
+.history-site-button:hover {background:#f1f5f4;}
+.history-site-button small {color:#607080;margin-top:2px;}
+.sidebar-learning-heading {display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:16px;color:#24323d;}
+.sidebar-learning p {font-size:12px;color:#607080;line-height:1.5;margin:7px 0 0;}
+.learning-switch {display:inline-flex;position:relative;cursor:pointer;flex:none;}
+.learning-switch input {position:absolute;opacity:0;width:1px;height:1px;}
+.switch-track {width:43px;height:25px;border-radius:99px;background:#a9b5bb;position:relative;transition:background .15s;}
+.switch-track:after {content:'';position:absolute;top:3px;left:3px;width:19px;height:19px;border-radius:50%;background:white;box-shadow:0 1px 3px #0003;transition:transform .15s;}
+.learning-switch input:checked+.switch-track {background:#1a468d;}
+.learning-switch input:checked+.switch-track:after {transform:translateX(18px);}
+.learning-switch input:focus-visible+.switch-track {outline:3px solid #f3c84b;outline-offset:3px;}
+.sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+
+/* Mobile site details: independent of the marker's screen position. */
+.mobile-details {display:none;}
+@media(max-width:700px){
+ .wrap {padding:8px;}
+ .brand-logo {width:min(125px,100%);}
+ .sub {font-size:13px;line-height:1.4;}
+ .mobile-actions button {font-size:14px;padding:8px 5px;}
+ .map-container.details-open .leaflet-popup {visibility:hidden;pointer-events:none;}
+ .map-container.details-open .map-legend {display:none;}
+ .mobile-details:not([hidden]) {display:flex;flex-direction:column;position:absolute;left:8px;right:8px;bottom:8px;z-index:1100;max-height:78%;background:white;border:1px solid #dce3e9;border-radius:12px;box-shadow:0 3px 16px #0003;overflow:hidden;color:#24323d;}
+ .mobile-details-head {display:flex;align-items:center;justify-content:space-between;padding:4px 12px;border-bottom:1px solid #e4e7eb;font-size:12px;font-weight:700;}
+ .mobile-details-close {border:0;background:transparent;color:#24323d;font-size:25px;min-width:44px;min-height:44px;cursor:pointer;}
+ .mobile-details-body {padding:12px;overflow:auto;overscroll-behavior:contain;min-height:0;overflow-wrap:anywhere;font-size:14px;line-height:1.4;}
+ .mobile-details-body .tag {white-space:normal;max-width:100%;box-sizing:border-box;}
+ .mobile-details-body img {max-width:100%;height:auto;}
+}
+
+.country-label {display:flex;align-items:center;gap:8px;min-width:0;} .country-flag {width:23px;height:16px;object-fit:contain;flex:none;border-radius:2px;box-shadow:0 0 0 1px rgba(36,50,61,.13);} .country-toggle > span:last-child {flex:none;margin-left:8px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Explore Our Work</h1>
+
+<div class="desktop-reset-row"><button class="reset-map" id="resetMap" type="button">↺ Reset Map</button></div>
+<div class="mobile-actions"><button aria-controls="exploreControls" aria-expanded="false" id="mobileFiltersToggle" type="button">Explore Filters ▾</button><button class="reset-map" id="mobileResetMap" type="button">↺ Reset Map</button></div>
+<div class="explore-controls" id="exploreControls">
+<div class="controls" id="todayControls">
+<strong>Filter by Program Area</strong>
+<div class="filters" id="filters"></div>
+<button class="clear-filters" id="clearFilters" type="button">Clear filters</button>
+<div class="meta"><span id="count"></span><br/>Choose one or more program areas. Selecting more than one will show sites that offer all selected programs.</div>
+</div>
+</div>
+<button aria-controls="sitePanel" aria-expanded="false" class="mobile-site-toggle" id="mobileSiteToggle">Browse Locations &amp; Layers ▾</button>
+<div class="map-layout">
+<aside class="site-panel" id="sitePanel">
+<div class="site-panel-header">
+<strong>Active Project Locations</strong>
+<div class="site-panel-count" id="siteListCount"></div>
+</div>
+<div class="site-list" id="siteList"></div>
+<section aria-label="Our History and Lasting Impact" class="sidebar-feature">
+<div class="sidebar-feature-heading">Our History &amp; Lasting Impact</div>
+<button aria-expanded="false" aria-pressed="false" class="sidebar-accordion" id="formerToggle" type="button"><span><span class="status-dot former-dot"></span>Former Partner Sites</span><span class="accordion-end"><span id="formerCount"></span><span class="accordion-chevron">▸</span></span></button>
+<div class="history-site-items" hidden="" id="formerSiteItems"></div>
+<button aria-expanded="false" aria-pressed="false" class="sidebar-accordion" id="graduatedToggle" type="button"><span><span class="status-dot graduated-dot"></span>Graduated Sites</span><span class="accordion-end"><span id="graduatedCount"></span><span class="accordion-chevron">▸</span></span></button>
+<div class="history-site-items" hidden="" id="graduatedSiteItems"></div>
+<span class="sr-only" id="historyStatus">Historical locations are hidden by default.</span>
+</section>
+<section aria-label="Learning for Humanity" class="sidebar-feature sidebar-learning">
+<div class="sidebar-learning-heading"><strong>Learning for Humanity</strong><label class="learning-switch"><input aria-label="Show Learning for Humanity countries" id="l4hSwitch" type="checkbox"/><span class="switch-track"></span></label></div>
+<p>Show countries represented by learners on MFH's digital learning platform.</p>
+<button aria-hidden="true" hidden="" id="l4hToggle" tabindex="-1" type="button">Learning for Humanity</button>
+</section>
+</aside>
+<div class="map-container" style="position:relative;min-width:0"><div id="map"></div><section aria-label="Location details" class="mobile-details" hidden="" id="mobileDetails"><div class="mobile-details-head">Location details<button aria-label="Close location details" class="mobile-details-close" type="button">×</button></div><div class="mobile-details-body"></div></section><details class="map-legend"><summary>Map Legend</summary><div class="legend-row"><span class="legend-dot" style="background:#1a468d"></span>Current projects</div><div class="legend-row"><span class="legend-dot" style="background:#27876d"></span>Graduated sites</div><div class="legend-row"><span class="legend-dot" style="background:#9299a3"></span>Former partners</div><div class="legend-row"><span class="legend-dot" style="background:#f78d29"></span>Small Pharmacies</div><div class="legend-row"><span class="legend-dot" style="background:#f3c84b;border:1px solid #b78e0b"></span>Learning for Humanity</div></details></div>
+</div>
+<div class="note">Locations and program information are updated from MFH’s Google Sheet. Locations without coordinates cannot be shown.</div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script>
+const PHARMACY_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRwKc6ORoNzSXplP6LR770bOJdzBch_dzuMEiDlIi4uz3fYbpIXuDCLwSZ7u1o5jA/pub?gid=1534495413&single=true&output=csv';
+const HISTORY_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRwKc6ORoNzSXplP6LR770bOJdzBch_dzuMEiDlIi4uz3fYbpIXuDCLwSZ7u1o5jA/pub?gid=1699703503&single=true&output=csv';
+const DATA_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vRwKc6ORoNzSXplP6LR770bOJdzBch_dzuMEiDlIi4uz3fYbpIXuDCLwSZ7u1o5jA/pub?gid=1363984869&single=true&output=csv';
+let sites = [];
+const programOrder = ["Clinical Services", "Community-Based Services", "Nutrition", "Capacity Building", "Water, Sanitation & Hygiene", "Emergency Response"];
+const selected = new Set();
+
+const map = L.map('map', { scrollWheelZoom:true });
+
+map.createPane('hoverPane');
+map.getPane('hoverPane').style.zIndex = 675;
+map.getPane('hoverPane').style.pointerEvents = 'none';
+
+let hoverHighlight = null;
+
+function showSiteHover(siteRecord) {
+  if (!siteRecord || !Number.isFinite(siteRecord.lat) || !Number.isFinite(siteRecord.lon)) return;
+  if (hoverHighlight) map.removeLayer(hoverHighlight);
+
+  hoverHighlight = L.circleMarker([siteRecord.lat, siteRecord.lon], {
+    pane: 'hoverPane',
+    radius: 13,
+    color: '#1a468d',
+    weight: 4,
+    opacity: 1,
+    fillColor: '#ffffff',
+    fillOpacity: 0.72,
+    interactive: false
+  }).addTo(map);
+}
+
+function clearSiteHover() {
+  if (hoverHighlight) {
+    map.removeLayer(hoverHighlight);
+    hoverHighlight = null;
+  }
+}
+
+
+const FullMapControl = L.Control.extend({
+  options: { position: 'topleft' },
+  onAdd: function() {
+    const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control leaflet-control-fullmap');
+    const link = L.DomUtil.create('a', '', container);
+    link.href = '#';
+    link.title = 'Back to full map';
+    link.setAttribute('aria-label', 'Back to full map');
+    link.innerHTML = '⛶';
+    L.DomEvent.disableClickPropagation(container);
+    L.DomEvent.on(link, 'click', L.DomEvent.stop)
+              .on(link, 'click', function() { renderMarkers(true); });
+    return container;
+  }
+});
+map.addControl(new FullMapControl());
+
+const L4H_COUNTRIES = new Set(["Benin", "Burkina Faso", "Cambodia", "Cameroon", "Canada", "Central African Republic", "Chad", "Colombia", "Democratic Republic of the Congo", "Dominican Republic", "Ethiopia", "France", "Ghana", "Guatemala", "Haiti", "Honduras", "Hungary", "India", "Israel", "Italy", "Jamaica", "Kenya", "Lebanon", "Lesotho", "Liberia", "Madagascar", "Malawi", "Mali", "Mauritania", "Mexico", "Mozambique", "Niger", "Nigeria", "Papua New Guinea", "Paraguay", "Peru", "Philippines", "Senegal", "Sierra Leone", "South Africa", "South Sudan", "Spain", "Sudan", "Tanzania", "Thailand", "Uganda", "United Kingdom", "United States of America", "Vietnam", "Zambia", "Zimbabwe"]);
+let l4hLayer = null;
+let l4hLabelLayer = null;
+let l4hVisible = false;
+const l4hData = new Map();
+
+map.createPane('l4hLabelPane');
+map.getPane('l4hLabelPane').style.zIndex = 645;
+map.getPane('l4hLabelPane').style.pointerEvents = 'none';
+
+function countryFlag(country) {
+ const codes = {'cameroon':'cm','drc':'cd','democratic republic of the congo':'cd','democratic republic of congo':'cd','dr congo':'cd','dominican republic':'do','haiti':'ht','malawi':'mw','sudan':'sd','zambia':'zm','south sudan':'ss'};
+ const code = codes[String(country).trim().toLowerCase()];
+ return code ? `<img class="country-flag" src="https://flagcdn.com/${code}.svg" alt="" aria-hidden="true" onerror="this.style.display='none'">` : '';
+}
+
+function normalizedCountryName(name) {
+  const aliases = {
+    "Democratic Republic of Congo":"Democratic Republic of the Congo",
+    "Dem. Rep. Congo":"Democratic Republic of the Congo",
+    "DR Congo":"Democratic Republic of the Congo",
+    "United States":"United States of America",
+    "United States of America":"United States of America",
+    "United Republic of Tanzania":"Tanzania",
+    "Tanzania":"Tanzania",
+    "Viet Nam":"Vietnam",
+    "Vietnam":"Vietnam"
+  };
+  return aliases[name] || name;
+}
+
+
+const l4hLabelPoints = {
+  "Benin":[9.31,2.32],
+  "Burkina Faso":[12.24,-1.56],
+  "Cambodia":[12.57,104.99],
+  "Cameroon":[5.69,12.74],
+  "Canada":[56.13,-106.35],
+  "Central African Republic":[6.61,20.94],
+  "Chad":[15.45,18.73],
+  "Colombia":[4.57,-74.30],
+  "Democratic Republic of the Congo":[-4.04,21.76],
+  "Dominican Republic":[18.74,-70.16],
+  "Ethiopia":[9.15,40.49],
+  "France":[46.23,2.21],
+  "Ghana":[7.95,-1.02],
+  "Guatemala":[15.78,-90.23],
+  "Haiti":[18.97,-72.29],
+  "Honduras":[15.20,-86.24],
+  "Hungary":[47.16,19.50],
+  "India":[20.59,78.96],
+  "Israel":[31.05,34.85],
+  "Italy":[41.87,12.57],
+  "Jamaica":[18.11,-77.30],
+  "Kenya":[0.02,37.91],
+  "Lebanon":[33.85,35.86],
+  "Lesotho":[-29.61,28.23],
+  "Liberia":[6.43,-9.43],
+  "Madagascar":[-18.77,46.87],
+  "Malawi":[-13.25,34.30],
+  "Mali":[17.57,-3.996],
+  "Mauritania":[21.01,-10.94],
+  "Mexico":[23.63,-102.55],
+  "Mozambique":[-18.67,35.53],
+  "Niger":[17.61,8.08],
+  "Nigeria":[9.08,8.68],
+  "Papua New Guinea":[-6.31,143.96],
+  "Paraguay":[-23.44,-58.44],
+  "Peru":[-9.19,-75.02],
+  "Philippines":[12.88,121.77],
+  "Senegal":[14.50,-14.45],
+  "Sierra Leone":[8.46,-11.78],
+  "South Africa":[-30.56,22.94],
+  "South Sudan":[7.23,30.39],
+  "Spain":[40.46,-3.75],
+  "Sudan":[12.86,30.22],
+  "Tanzania":[-6.37,34.89],
+  "Thailand":[15.87,100.99],
+  "Uganda":[1.37,32.29],
+  "United Kingdom":[55.38,-3.44],
+  "United States of America":[39.83,-98.58],
+  "Vietnam":[14.06,108.28],
+  "Zambia":[-13.13,27.85],
+  "Zimbabwe":[-19.02,29.15]
+};
+
+const l4hLabelMinZoom = {
+  "Canada":3, "United States of America":3, "Mexico":4, "Colombia":4, "Peru":4,
+  "Paraguay":5, "Guatemala":6, "Honduras":6, "Jamaica":7, "Haiti":7, "Dominican Republic":7,
+
+  "Mauritania":4, "Mali":4, "Niger":4, "Chad":4, "Sudan":4,
+  "Democratic Republic of the Congo":4, "Ethiopia":4, "Tanzania":4,
+  "South Africa":4, "Madagascar":4, "Zambia":5, "Zimbabwe":5,
+  "Mozambique":5, "Kenya":5, "South Sudan":5, "Central African Republic":5,
+  "Cameroon":5, "Nigeria":5, "Burkina Faso":6, "Ghana":6, "Senegal":6,
+  "Sierra Leone":7, "Liberia":7, "Benin":7, "Uganda":6, "Malawi":6,
+  "Lesotho":7,
+
+  "India":3, "Thailand":5, "Cambodia":6, "Vietnam":5, "Philippines":5,
+  "Papua New Guinea":4,
+
+  "United Kingdom":5, "France":5, "Spain":5, "Italy":6, "Hungary":6,
+  "Lebanon":7, "Israel":7
+};
+
+
+function buildL4HLabels() {
+  const labels = L.layerGroup();
+  const zoom = map.getZoom();
+
+  L4H_COUNTRIES.forEach(name => {
+    const point = l4hLabelPoints[name];
+    const minZoom = l4hLabelMinZoom[name] || 6;
+    if (!point || zoom < minZoom) return;
+
+    const shortName = name === 'Democratic Republic of the Congo'
+      ? 'DR Congo'
+      : name === 'United States of America'
+        ? 'United States'
+        : name;
+
+    const width = shortName.length > 18 ? 120 : shortName.length > 11 ? 96 : 78;
+    const icon = L.divIcon({
+      className:'',
+      html:`<div class="l4h-country-label" style="width:${width}px">${esc(shortName)}</div>`,
+      iconSize:[width,26],
+      iconAnchor:[width/2,13]
+    });
+
+    labels.addLayer(L.marker(point, {
+      icon,
+      interactive:false,
+      pane:'l4hLabelPane'
+    }));
+  });
+  return labels;
+}
+
+function refreshL4HLabels() {
+  if (l4hLabelLayer && map.hasLayer(l4hLabelLayer)) {
+    map.removeLayer(l4hLabelLayer);
+  }
+  l4hLabelLayer = buildL4HLabels();
+  if (l4hVisible) l4hLabelLayer.addTo(map);
+}
+
+function l4hPopup(name) {
+  const d = l4hData.get(name) || {};
+  let out = `<div class="popup"><h3>${esc(name)}</h3>
+    <div><strong>Learning for Humanity</strong></div>
+    <div style="margin-top:7px;line-height:1.45">Strengthening local health systems by equipping Catholic Sisters and frontline health workers with knowledge, skills, and mentorship.</div>`;
+
+  if (d.mainUrl || (d.storyTitle && d.storyUrl) || (d.story2Title && d.story2Url)) {
+    out += `<div style="margin-top:12px;padding-top:10px;border-top:1px solid #e4e7eb;">`;
+    if (d.mainUrl) {
+      out += `<div style="margin:4px 0;"><a href="${esc(d.mainUrl)}" target="_blank" rel="noopener noreferrer"><strong>Explore Learning for Humanity →</strong></a></div>`;
+    }
+    if ((d.storyTitle && d.storyUrl) || (d.story2Title && d.story2Url)) {
+      out += `<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#5f6872;margin:10px 0 5px;">Stories from ${esc(name)}</div>`;
+      if (d.storyTitle && d.storyUrl) {
+        out += `<div style="margin:4px 0;"><a href="${esc(d.storyUrl)}" target="_blank" rel="noopener noreferrer"><strong>${esc(d.storyTitle)} →</strong></a></div>`;
+      }
+      if (d.story2Title && d.story2Url) {
+        out += `<div style="margin:4px 0;"><a href="${esc(d.story2Url)}" target="_blank" rel="noopener noreferrer"><strong>${esc(d.story2Title)} →</strong></a></div>`;
+      }
+    }
+    out += `</div>`;
+  }
+  return out + `</div>`;
+}
+
+function l4hStyle(feature) {
+  const name = normalizedCountryName(feature.properties.ADMIN || feature.properties.name || feature.properties.NAME || '');
+  const included = L4H_COUNTRIES.has(name);
+  return included ? {
+    color:'#c49a16', weight:1.15, opacity:0.78,
+    fillColor:'#f3c84b', fillOpacity:0.32,
+    className:'l4h-country'
+  } : {
+    color:'transparent', weight:0, fillOpacity:0
+  };
+}
+
+function addL4HInteractions(feature, layer) {
+  const name = normalizedCountryName(feature.properties.ADMIN || feature.properties.name || feature.properties.NAME || '');
+  if (!L4H_COUNTRIES.has(name)) return;
+
+  layer.bindTooltip(name, {
+    direction:'top',
+    sticky:true,
+    opacity:0.98,
+    className:'l4h-hover-tooltip'
+  });
+
+  layer.bindPopup(l4hPopup(name), {maxWidth:320,autoPan:!window.matchMedia("(max-width:700px)").matches});
+  layer.on({
+    mouseover: e => e.target.setStyle({fillOpacity:0.30, weight:2, opacity:0.95}),
+    mouseout: e => l4hLayer && l4hLayer.resetStyle(e.target)
+  });
+}
+
+async function loadL4H() {
+  if (l4hLayer) return l4hLayer;
+  const response = await fetch('https://cdn.jsdelivr.net/gh/datasets/geo-countries@master/data/countries.geojson');
+  if (!response.ok) throw new Error('Country boundary data could not be loaded.');
+  const geo = await response.json();
+  l4hLayer = L.geoJSON(geo, {style:l4hStyle, onEachFeature:addL4HInteractions});
+  return l4hLayer;
+}
+
+map.on('zoomend', () => {
+  if (l4hVisible) refreshL4HLabels();
+});
+
+const l4hToggle = document.getElementById('l4hToggle');
+const l4hSwitch = document.getElementById('l4hSwitch');
+l4hSwitch.onchange = () => { if(l4hSwitch.checked !== l4hVisible) l4hToggle.click(); };
+l4hToggle.onclick = async () => {
+  l4hVisible = !l4hVisible;
+  l4hSwitch.checked = l4hVisible;
+  l4hToggle.classList.toggle('active', l4hVisible);
+  l4hToggle.textContent = 'Learning for Humanity';
+  try {
+    const layer = await loadL4H();
+    if (l4hVisible) {
+      layer.addTo(map);
+      refreshL4HLabels();
+      // Keep physical project markers visually above the country shading.
+      if (typeof cluster !== 'undefined' && map.hasLayer(cluster)) cluster.bringToFront?.();
+    } else {
+      if (map.hasLayer(layer)) map.removeLayer(layer);
+      if (map.hasLayer(l4hLabelLayer)) map.removeLayer(l4hLabelLayer);
+    }
+  } catch (err) {
+    l4hVisible = false;
+    l4hSwitch.checked = false;
+    l4hToggle.classList.remove('active');
+    alert('Learning for Humanity country shading could not be loaded. Please refresh the page and try again.');
+  }
+};
+
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+// Keep clustering separate by country so a cluster can never combine
+// project sites from two different countries.
+const cluster = L.layerGroup().addTo(map);
+const countryClusters = new Map();
+
+function getCountryCluster(country) {
+  const key = (country || 'Other').trim() || 'Other';
+  if (!countryClusters.has(key)) {
+    const group = L.markerClusterGroup({
+      showCoverageOnHover:false,
+      spiderfyOnMaxZoom:true,
+      disableClusteringAtZoom:10,
+      // At the world view, keep each country's sites together.
+      // As visitors zoom in, clusters split into smaller local groups.
+      maxClusterRadius: zoom => {
+        if (zoom <= 3) return 140;
+        if (zoom <= 5) return 65;
+        return 28;
+      }
+    });
+    countryClusters.set(key, group);
+    cluster.addLayer(group);
+  }
+  return countryClusters.get(key);
+}
+
+// Pharmacies are an independent layer, excluded from project counts and filters.
+const PHARMACY_MIN_ZOOM = 7;
+const PHARMACY_EXPAND_ZOOM = 10;
+let pharmacyRecords = [];
+let pharmacyEnabled = true;
+let pharmacyStatus = null;
+const pharmacyGroup = L.markerClusterGroup({
+  showCoverageOnHover:false, spiderfyOnMaxZoom:true,
+  disableClusteringAtZoom:13,
+  maxClusterRadius: 65,
+  iconCreateFunction: cluster => L.divIcon({
+    className:'', html:`<div class="pharmacy-cluster">${cluster.getChildCount()}</div>`,
+    iconSize:[38,38], iconAnchor:[19,19]
+  })
+});
+const pharmacyOverviewIcon = L.divIcon({
+  className:'', html:'<div class="pharmacy-cluster" style="width:48px;height:48px;flex-direction:column;line-height:1.05"><span style="font-size:16px">✚</span><span id="pharmacyOverviewCount">33</span></div>',
+  iconSize:[48,48], iconAnchor:[24,24]
+});
+let pharmacyOverviewMarker = null;
+const pharmacyIcon = L.divIcon({
+  className:'',
+  html:'<div class="pharmacy-symbol" aria-label="Small pharmacy">✚</div>',
+  iconSize:[30,30], iconAnchor:[15,15], popupAnchor:[0,-14]
+});
+function updatePharmacyVisibility() {
+  const zoom = map.getZoom();
+  const show = pharmacyEnabled && zoom >= PHARMACY_MIN_ZOOM && pharmacyRecords.length > 0;
+  const showOverview = show && zoom < PHARMACY_EXPAND_ZOOM;
+  if (pharmacyOverviewMarker) {
+    if (showOverview && !map.hasLayer(pharmacyOverviewMarker)) map.addLayer(pharmacyOverviewMarker);
+    if (!showOverview && map.hasLayer(pharmacyOverviewMarker)) map.removeLayer(pharmacyOverviewMarker);
+  }
+  if (show && !showOverview && !map.hasLayer(pharmacyGroup)) map.addLayer(pharmacyGroup);
+  if ((!show || showOverview) && map.hasLayer(pharmacyGroup)) map.removeLayer(pharmacyGroup);
+  // Pharmacy names are shown only on hover, never as permanent labels.
+  pharmacyRecords.forEach(p => {
+    if (p.marker.getTooltip()) p.marker.closeTooltip();
+  });
+  if (pharmacyStatus) pharmacyStatus.textContent = pharmacyRecords.length
+    ? `${pharmacyRecords.length} mapped pharmacies · ${!pharmacyEnabled ? 'Hidden' : showOverview ? 'Click the orange cluster to explore' : show ? 'Visible' : 'Zoom in to explore'}`
+    : 'Pharmacy locations will appear when you zoom in.';
+}
+map.on('zoomend', updatePharmacyVisibility);
+async function loadPharmacies() {
+  try {
+    const response = await fetch(PHARMACY_URL, {cache:'no-store'});
+    if (!response.ok) throw new Error('Pharmacy CSV unavailable');
+    const rows = parseCSV(await response.text());
+    const headers = (rows.shift() || []).map(normalizeHeader);
+    const get = (row, name) => {const i=headers.indexOf(normalizeHeader(name)); return i < 0 ? '' : String(row[i] ?? '').trim();};
+    pharmacyGroup.clearLayers();
+    pharmacyRecords = rows.map(r => ({
+      name:get(r,'Pharmacy Name'), community:get(r,'Community'),
+      lat:parseFloat(get(r,'Latitude')), lon:parseFloat(get(r,'Longitude'))
+    })).filter(p => p.name && Number.isFinite(p.lat) && Number.isFinite(p.lon) && p.lat >= -90 && p.lat <= 90 && p.lon >= -180 && p.lon <= 180);
+    if (pharmacyOverviewMarker && map.hasLayer(pharmacyOverviewMarker)) map.removeLayer(pharmacyOverviewMarker);
+    const bounds = L.latLngBounds(pharmacyRecords.map(p => [p.lat,p.lon]));
+    if (pharmacyRecords.length) {
+      pharmacyOverviewMarker = L.marker(bounds.getCenter(), {icon:pharmacyOverviewIcon, zIndexOffset:200});
+      pharmacyOverviewMarker.setIcon(L.divIcon({className:'', html:`<div class="pharmacy-cluster" style="width:48px;height:48px;flex-direction:column;line-height:1.05"><span style="font-size:16px">✚</span><span>${pharmacyRecords.length}</span></div>`,iconSize:[48,48],iconAnchor:[24,24]}));
+      pharmacyOverviewMarker.bindTooltip('Explore small pharmacies', {direction:'top'});
+      pharmacyOverviewMarker.on('click', () => map.fitBounds(bounds.pad(0.15), {maxZoom:11, animate:true}));
+    }
+    pharmacyRecords.forEach(p => {
+      const details = `<div class="popup"><h3>${esc(p.name)}</h3><div class="project">Small Pharmacy · Dominican Republic</div>${p.community ? `<p><strong>Community:</strong> ${esc(p.community)}</p>` : ''}</div>`;
+      p.marker = L.marker([p.lat,p.lon], {icon:pharmacyIcon}).bindPopup(details,{maxWidth:320,autoPan:!window.matchMedia("(max-width:700px)").matches});
+      p.marker.on('mouseover', () => {if (!p.marker.getTooltip()) p.marker.bindTooltip(esc(p.name), {direction:'top', offset:[0,-12], className:'pharmacy-label'}); p.marker.openTooltip();});
+      p.marker.on('mouseout', () => { p.marker.closeTooltip(); });
+      pharmacyGroup.addLayer(p.marker);
+    });
+    updatePharmacyVisibility();
+  } catch (err) {
+    console.error('Pharmacy locations could not be loaded:', err);
+    if (pharmacyStatus) pharmacyStatus.textContent = 'Pharmacy data unavailable. Check the published Small Pharmacies tab.';
+  }
+}
+
+const siteIcon = L.divIcon({
+  className: '',
+  html: '<div style="width:20px;height:20px;background:#1a468d;border:3px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 1px 4px rgba(0,0,0,.35);"></div>',
+  iconSize:[24,24],
+  iconAnchor:[12,24],
+  popupAnchor:[0,-22]
+});
+
+function esc(s) {
+  return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function popupHTML(s) {
+  const loc = [s.region, s.area].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' • ');
+  let out = `<div class="popup"><h3>${esc(s.site)}</h3>`;
+  if (s.project && s.project !== s.site) out += `<div class="project">${esc(s.project)}</div>`;
+  if (s.country) out += `<p><strong>Country:</strong> ${esc(s.country)}</p>`;
+  if (loc) out += `<p><strong>Location:</strong> ${esc(loc)}</p>`;
+  if (s.diocese) out += `<p><strong>Diocese:</strong> ${esc(s.diocese)}</p>`;
+  if (s.partner) out += `<p><strong>Partner:</strong> ${esc(s.partner)}</p>`;
+  if (s.programs.length) {
+    const tagClass = p => ({
+      "Clinical Services":"tag-clinical",
+      "Community-Based Services":"tag-community",
+      "Nutrition":"tag-nutrition",
+      "Capacity Building":"tag-capacity",
+      "Water, Sanitation & Hygiene":"tag-wash",
+      "Emergency Response":"tag-emergency"
+    }[p] || '');
+    out += `<div class="tags">${s.programs.map(p=>`<span class="tag ${tagClass(p)}">${esc(p)}</span>`).join('')}</div>`;
+  }
+  if (s.countryPageUrl || (s.storyTitle && s.storyUrl)) {
+    out += `<div style="margin-top:12px;padding-top:10px;border-top:1px solid #e4e7eb;">`;
+    out += `<div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#5f6872;margin-bottom:6px;">Explore more</div>`;
+    if (s.countryPageUrl) {
+      out += `<div style="margin:4px 0;"><a href="${esc(s.countryPageUrl)}" target="_blank" rel="noopener noreferrer"><strong>About our work in ${esc(s.country)} →</strong></a></div>`;
+    }
+    if (s.storyTitle && s.storyUrl) {
+      out += `<div style="margin:6px 0 2px;"><a href="${esc(s.storyUrl)}" target="_blank" rel="noopener noreferrer"><strong>Read: ${esc(s.storyTitle)} →</strong></a></div>`;
+    }
+    out += `</div>`;
+  } else if (s.url) {
+    // Keep the original URL field as a fallback for older rows.
+    out += `<p style="margin-top:10px;"><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer"><strong>Learn more →</strong></a></p>`;
+  }
+  return out + `</div>`;
+}
+
+function matches(s) {
+  if (selected.size === 0) return true;
+  return [...selected].every(p => s.programs.includes(p));
+}
+
+function openSite(s) {
+  map.setView([s.lat, s.lon], Math.max(map.getZoom(), 11), {animate:true});
+  if (s.marker) {
+    const group = s.clusterGroup || getCountryCluster(s.country);
+    group.zoomToShowLayer(s.marker, () => s.marker.openPopup());
+  }
+  if (window.innerWidth <= 700) {
+    document.getElementById('sitePanel').classList.remove('open');
+    document.getElementById('mobileSiteToggle').textContent = 'Browse Locations & Layers ▾';
+    document.getElementById('mobileSiteToggle').setAttribute('aria-expanded','false');
+  }
+}
+
+function renderSiteList(visible) {
+  const list = document.getElementById('siteList');
+  const count = document.getElementById('siteListCount');
+
+  const uniqueMap = new Map();
+  visible.forEach(s => {
+    const key = `${(s.country || '').trim().toLowerCase()}||${(s.site || '').trim().toLowerCase()}`;
+    if (!uniqueMap.has(key)) {
+      uniqueMap.set(key, {
+        country: s.country || 'Other',
+        site: s.site,
+        region: s.region,
+        area: s.area,
+        records: [s]
+      });
+    } else {
+      const u = uniqueMap.get(key);
+      u.records.push(s);
+      if (!u.region && s.region) u.region = s.region;
+      if (!u.area && s.area) u.area = s.area;
+    }
+  });
+
+  const uniqueSites = [...uniqueMap.values()];
+  count.textContent = `${uniqueSites.length} unique site${uniqueSites.length===1?'':'s'} shown`;
+
+  const byCountry = {};
+  uniqueSites
+    .slice()
+    .sort((a,b) => (a.country || '').localeCompare(b.country || '') || (a.site || '').localeCompare(b.site || ''))
+    .forEach(s => {
+      (byCountry[s.country] ||= []).push(s);
+    });
+
+  list.innerHTML = '';
+
+  Object.keys(byCountry).sort().forEach(country => {
+    const group = document.createElement('div');
+    group.className = 'country-group';
+
+    const toggle = document.createElement('button');
+    toggle.className = 'country-toggle';
+    toggle.innerHTML = `<span class="country-label">${countryFlag(country)}<span>${esc(country)}</span></span><span>${byCountry[country].length} ▸</span>`;
+
+    const sitesWrap = document.createElement('div');
+    sitesWrap.className = 'country-sites collapsed';
+
+    toggle.onclick = () => {
+      const collapsed = sitesWrap.classList.toggle('collapsed');
+      toggle.lastElementChild.textContent = `${byCountry[country].length} ${collapsed ? '▸' : '▾'}`;
+
+      // Zoom to all currently visible project sites in this country.
+      const countryRecords = visible.filter(s => (s.country || 'Other') === country);
+      if (countryRecords.length) {
+        const countryBounds = L.latLngBounds(countryRecords.map(s => [s.lat, s.lon]));
+        if (countryRecords.length === 1) {
+          map.setView([countryRecords[0].lat, countryRecords[0].lon], 8, {animate:true});
+        } else {
+          map.fitBounds(countryBounds.pad(0.22), {maxZoom:8, animate:true});
+        }
+      }
+    };
+
+    byCountry[country].forEach(u => {
+      const item = document.createElement('button');
+      item.className = 'site-item';
+
+      const locParts = [u.region, u.area]
+        .filter(Boolean)
+        .filter((v,i,a) => a.indexOf(v) === i);
+      const locationLine = locParts.length
+        ? `<span class="site-meta">${esc(locParts.join(' • '))}</span>` : '';
+
+      item.dataset.siteKey = `${(u.country || '').trim().toLowerCase()}||${(u.site || '').trim().toLowerCase()}`;
+      item.innerHTML = `<span class="site-name">${esc(u.site)}</span>${locationLine}`;
+      item.onmouseenter = () => showSiteHover(u.records[0]);
+      item.onmouseleave = clearSiteHover;
+      item.onfocus = () => showSiteHover(u.records[0]);
+      item.onblur = clearSiteHover;
+
+      item.onclick = () => {
+        clearSiteHover();
+        document.querySelectorAll('.site-item.selected').forEach(el => el.classList.remove('selected'));
+        item.classList.add('selected');
+        openSite(u.records[0]);
+      };
+      sitesWrap.appendChild(item);
+    });
+
+    if (country.trim().toLowerCase() === 'dominican republic') {
+      const pharmacyControls = document.createElement('div');
+      pharmacyControls.className = 'pharmacy-controls';
+      pharmacyControls.innerHTML = `<label><input id="pharmacyToggle" type="checkbox" ${pharmacyEnabled ? 'checked' : ''}> <span style="display:inline;margin:0;color:inherit;font-size:inherit">✚ Small Pharmacies</span></label><span id="pharmacyStatus"></span><a class="pharmacy-article" href="https://medicinesforhumanity.org/news/small-pharmacies-lifelines-in-the-dominican-republics-bateyes/" target="_blank" rel="noopener noreferrer">Learn about the Small Pharmacies program ↗</a>`;
+      sitesWrap.appendChild(pharmacyControls);
+      pharmacyStatus = pharmacyControls.querySelector('#pharmacyStatus');
+      pharmacyControls.querySelector('#pharmacyToggle').addEventListener('change', e => {
+        pharmacyEnabled = e.target.checked;
+        updatePharmacyVisibility();
+      });
+      updatePharmacyVisibility();
+    }
+    group.appendChild(toggle);
+    group.appendChild(sitesWrap);
+    list.appendChild(group);
+  });
+}
+function renderMarkers(fit=false) {
+  cluster.clearLayers();
+  countryClusters.clear();
+  const visible = sites.filter(matches);
+
+  visible.forEach(s => {
+    if (!s.marker) {
+      s.marker = L.marker([s.lat, s.lon], {icon:siteIcon})
+        .bindTooltip(esc(s.site), {
+          direction:'top',
+          offset:[0,-22],
+          opacity:0.95,
+          className:'site-hover-tooltip'
+        })
+        .bindPopup(popupHTML(s), {maxWidth:340,autoPan:!window.matchMedia("(max-width:700px)").matches});
+    } else {
+      s.marker.setPopupContent(popupHTML(s));
+    }
+
+    const countryCluster = getCountryCluster(s.country);
+    s.clusterGroup = countryCluster;
+    countryCluster.addLayer(s.marker);
+  });
+
+  renderSiteList(visible);
+  document.getElementById('count').textContent = document.getElementById('siteListCount').textContent;
+
+  if (fit && visible.length) {
+    const bounds = L.latLngBounds(visible.map(s => [s.lat,s.lon]));
+    map.fitBounds(bounds.pad(0.12), {maxZoom:7});
+  }
+}
+
+const filters = document.getElementById('filters');
+const allBtn = document.createElement('button');
+allBtn.className = 'filter filter-all active';
+allBtn.textContent = 'Show All Sites';
+allBtn.onclick = () => {
+  selected.clear();
+  [...filters.querySelectorAll('.filter')].forEach(b=>b.classList.remove('active'));
+  allBtn.classList.add('active');
+  syncClearFilters();
+  renderMarkers(true);
+};
+filters.appendChild(allBtn);
+
+const clearFiltersBtn = document.getElementById('clearFilters');
+clearFiltersBtn.onclick = () => allBtn.click();
+
+function syncClearFilters() {
+  clearFiltersBtn.classList.toggle('visible', selected.size > 0);
+}
+
+programOrder.forEach(program => {
+  const b = document.createElement('button');
+  const programClass = {
+    "Clinical Services":"filter-clinical",
+    "Community-Based Services":"filter-community",
+    "Nutrition":"filter-nutrition",
+    "Capacity Building":"filter-capacity",
+    "Water, Sanitation & Hygiene":"filter-wash",
+    "Emergency Response":"filter-emergency"
+  }[program] || '';
+  b.className = `filter ${programClass}`;
+  b.textContent = program;
+  b.onclick = () => {
+    allBtn.classList.remove('active');
+    if (selected.has(program)) {
+      selected.delete(program);
+      b.classList.remove('active');
+    } else {
+      selected.add(program);
+      b.classList.add('active');
+    }
+    if (selected.size === 0) allBtn.classList.add('active');
+    renderMarkers(true);
+  };
+  filters.appendChild(b);
+});
+
+function parseCSV(text) {
+  const rows = [];
+  let row = [], field = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i+1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else {
+      if (c === '"') quoted = true;
+      else if (c === ',') { row.push(field); field = ''; }
+      else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+      else if (c !== '\r') field += c;
+    }
+  }
+  if (field.length || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
+function normalizeHeader(h) {
+  return String(h || '').trim().toLowerCase().replace(/\s+/g,' ');
+}
+
+async function loadSites() {
+  const count = document.getElementById('count');
+  count.textContent = 'Loading live map data…';
+
+  try {
+    const response = await fetch(DATA_URL, {cache:'no-store'});
+    if (!response.ok) throw new Error('Could not load Google Sheet');
+
+    const csv = await response.text();
+    const rows = parseCSV(csv);
+    if (rows.length < 2) throw new Error('No map rows found');
+
+    const headers = rows[0].map(normalizeHeader);
+    const col = name => headers.indexOf(normalizeHeader(name));
+    const cols = name => headers.map((h,i) => h === normalizeHeader(name) ? i : -1).filter(i => i >= 0);
+    const get = (r, name) => {
+      const i = col(name);
+      return i >= 0 ? String(r[i] ?? '').trim() : '';
+    };
+    const getAt = (r, i) => i >= 0 ? String(r[i] ?? '').trim() : '';
+
+    // Learning for Humanity rows use country-level reach rather than site coordinates.
+    // Read their page/story links separately from the physical project-site records.
+    l4hData.clear();
+    const storyTitleCols = cols('Story Title');
+    rows.slice(1).forEach(r => {
+      if (get(r,'Project Title').toLowerCase() !== 'learning for humanity') return;
+      const country = normalizedCountryName(get(r,'Country'));
+      if (!country) return;
+      l4hData.set(country, {
+        mainUrl: get(r,'Country Page URL') || get(r,'Country Page'),
+        storyUrl: get(r,'Story URL'),
+        storyTitle: getAt(r, storyTitleCols[0] ?? -1),
+        story2Url: get(r,'Story 2 URL'),
+        story2Title: get(r,'Story 2 Title') || getAt(r, storyTitleCols[1] ?? -1)
+      });
+    });
+
+    sites = rows.slice(1).map(r => {
+      const lat = parseFloat(get(r,'Latitude'));
+      const lon = parseFloat(get(r,'Longitude'));
+
+      return {
+        project: get(r,'Project Title'),
+        country: get(r,'Country'),
+        region: get(r,'Region'),
+        area: get(r,'Area'),
+        site: get(r,'Site Name'),
+        diocese: get(r,'Diocese'),
+        partner: get(r,'Partners'),
+        url: get(r,'URL'),
+        countryPageUrl: get(r,'Country Page URL') || get(r,'Country Page'),
+        storyTitle: get(r,'Story Title'),
+        storyUrl: get(r,'Story URL'),
+        programs: get(r,'Program Areas').split(';').map(x=>x.trim()).filter(Boolean),
+        lat,
+        lon
+      };
+    }).filter(s => s.site && Number.isFinite(s.lat) && Number.isFinite(s.lon));
+
+    renderMarkers(true);
+  } catch (err) {
+    console.error(err);
+    count.textContent = 'Map data could not be loaded. Check that the Google Sheet is still published as CSV.';
+  }
+}
+
+const mobileSiteToggle = document.getElementById('mobileSiteToggle');
+mobileSiteToggle.onclick = () => {
+  const panel = document.getElementById('sitePanel');
+  const open = panel.classList.toggle('open');
+  mobileSiteToggle.textContent = open ? 'Hide Locations & Layers ▴' : 'Browse Locations & Layers ▾';
+  mobileSiteToggle.setAttribute('aria-expanded',String(open));
+  if(open) setTimeout(()=>document.getElementById('sitePanel').scrollIntoView({behavior:'smooth',block:'nearest'}),50);
+};
+
+
+// Historical layer is independent of current project filters, counts, and pharmacies.
+const historicalRecords = [];
+const historyLayer = L.layerGroup();
+let historyReady = false;
+const historyVisible = {former:false, graduated:false};
+const historyColors = {former:'#747e8b', graduated:'#27876d'};
+function historyEscape(value) { return esc(value == null ? '' : String(value)); }
+function historyPopup(h) {
+  const status = h.graduated ? 'Graduated Site' : 'Former Partner Site';
+  const title = h.site || h.city || h.country;
+  const loc = [h.city, h.country].filter(Boolean).join(', ');
+  let html = `<div style="font-family:inherit;min-width:185px"><strong style="font-size:16px">${historyEscape(title)}</strong><p style="margin:5px 0;color:#536271">${historyEscape(status)}</p>`;
+  if (loc && loc !== title) html += `<p style="margin:5px 0">${historyEscape(loc)}</p>`;
+  if (h.start || h.end) html += `<p style="margin:6px 0"><b>MFH involvement:</b> ${historyEscape(h.start || 'Year unknown')} – ${historyEscape(h.end || 'Year unknown')}</p>`;
+  if (!h.site && !h.city) html += '<p style="font-size:12px;color:#5d6b79">Historical country-level record. Specific project locations have not yet been documented on this map.</p>';
+  else if (!h.site) html += '<p style="font-size:12px;color:#5d6b79">Community-level location; specific partner facility not yet identified.</p>';
+  if (h.url && /^https?:\/\//i.test(h.url)) html += `<p><a href="${historyEscape(h.url)}" target="_blank" rel="noopener noreferrer">Read more ↗</a></p>`;
+  return html+'</div>';
+}
+function historyMarker(h) {
+  const color = h.graduated ? historyColors.graduated : historyColors.former;
+  // Use a consistent pin for all historical records, including country-level estimates.
+  const icon = L.divIcon({className:'',html:`<div class="historical-pin" style="background:${color}"></div>`,iconSize:[26,26],iconAnchor:[13,13]});
+  const marker = L.marker([h.lat,h.lon],{icon,title:h.site||h.city||h.country}).bindPopup(historyPopup(h),{maxWidth:300,autoPan:!window.matchMedia("(max-width:700px)").matches});
+  marker.bindTooltip(h.site || h.city || h.country, {direction:'top',offset:[0,-10]});
+  return marker;
+}
+function refreshHistoricalLayer() {
+  historyLayer.clearLayers();
+  const shown = historicalRecords.filter(h => historyVisible[h.graduated?'graduated':'former']);
+  shown.forEach(h => historyLayer.addLayer(h.marker));
+  if(shown.length && !map.hasLayer(historyLayer))historyLayer.addTo(map);
+  if(!shown.length && map.hasLayer(historyLayer))map.removeLayer(historyLayer);
+  const status=document.getElementById('historyStatus');
+  if(!historyReady) status.textContent='Loading historical locations…';
+  else status.textContent=shown.length ? `${shown.length} historical location${shown.length===1?'':'s'} displayed.` : 'Historical locations are hidden by default.';
+  for(const [key,id,containerId,countId] of [['former','formerToggle','formerSiteItems','formerCount'],['graduated','graduatedToggle','graduatedSiteItems','graduatedCount']]){
+    const btn=document.getElementById(id);
+    const box=document.getElementById(containerId);
+    const items=historicalRecords.filter(h => (h.graduated?'graduated':'former')===key);
+    document.getElementById(countId).textContent=historyReady ? items.length : '';
+    btn.classList.toggle('active',historyVisible[key]);
+    btn.setAttribute('aria-pressed',String(historyVisible[key]));
+    btn.setAttribute('aria-expanded',String(historyVisible[key]));
+    box.hidden=!historyVisible[key];
+    box.replaceChildren();
+    if(historyVisible[key]) items.forEach(h=>{
+      const b=document.createElement('button');
+      b.className='history-site-button';
+      const label=h.site || h.city || h.country;
+      b.innerHTML=`<span>${historyEscape(label)}</span><small>${historyEscape(h.country)}</small>`;
+      b.onclick=()=>{map.setView([h.lat,h.lon],Math.max(map.getZoom(),h.site?8:5),{animate:true});h.marker.openPopup();};
+      box.appendChild(b);
+    });
+  }
+}
+for(const [key,id] of [['former','formerToggle'],['graduated','graduatedToggle']]){
+  document.getElementById(id).onclick=()=>{historyVisible[key]=!historyVisible[key];refreshHistoricalLayer();};
+}
+async function loadHistory() {
+  try {
+    const response=await fetch(HISTORY_URL,{cache:'no-store'});
+    if(!response.ok) throw new Error('Historical CSV could not be loaded');
+    const rows=parseCSV(await response.text());
+    const headers=(rows.shift()||[]).map(normalizeHeader);
+    const get=(row,key)=>{const index=headers.indexOf(normalizeHeader(key));return index<0?'':String(row[index]||'').trim();};
+    rows.forEach(row=>{
+      const country=get(row,'Country'),city=get(row,'City'),site=get(row,'Site Name');
+      const lat=parseFloat(get(row,'Latitude')),lon=parseFloat(get(row,'Longitude'));
+      const status=get(row,'Partnership Status').toLowerCase();
+      if(!country||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return;
+      if(status!=='former partner' && status!=='graduated')return;
+      const h={country,city,site,lat,lon,graduated:status==='graduated',start:get(row,'MFH Start Year'),end:get(row,'MFH End Year'),url:get(row,'Story URL')};
+      h.marker=historyMarker(h);historicalRecords.push(h);
+    });
+    historyReady=true;refreshHistoricalLayer();
+  } catch(e) {
+    console.error(e);
+    document.getElementById('historyStatus').textContent='Historical sites could not be loaded. Check that the Historical Sites tab is published as CSV.';
+  }
+}
+
+
+const mobileFiltersToggle=document.getElementById('mobileFiltersToggle');
+function setMobileFilters(open){
+ document.getElementById('exploreControls').classList.toggle('open',open);
+ mobileFiltersToggle.setAttribute('aria-expanded',String(open));
+ mobileFiltersToggle.textContent=open?'Hide Filters ▴':'Explore Filters ▾';
+ if(open) setTimeout(()=>document.getElementById('exploreControls').scrollIntoView({behavior:'smooth',block:'start'}),50);
+ else setTimeout(()=>map.invalidateSize(),100);
+}
+mobileFiltersToggle.onclick=()=>setMobileFilters(!document.getElementById('exploreControls').classList.contains('open'));
+ function resetMFHMap(){
+  selected.clear();allBtn.click();
+  historyVisible.former=false;historyVisible.graduated=false;refreshHistoricalLayer();
+  if(l4hVisible) l4hToggle.click();
+  pharmacyEnabled=true;updatePharmacyVisibility();
+  document.getElementById('sitePanel').classList.remove('open');
+  mobileSiteToggle.textContent='Browse Locations & Layers ▾';mobileSiteToggle.setAttribute('aria-expanded','false');
+  setMobileFilters(false);
+  map.closePopup();
+  setTimeout(()=>{renderMarkers(true);map.invalidateSize();},120);
+ }
+ document.getElementById('resetMap').onclick=resetMFHMap;
+ document.getElementById('mobileResetMap').onclick=resetMFHMap;
+// Keep the mobile map easy to scroll past on an embedded WordPress page.
+if(window.matchMedia('(max-width:700px)').matches){map.scrollWheelZoom.disable();}
+
+loadSites();
+loadPharmacies();
+loadHistory();
+
+const mobileDetails = document.getElementById('mobileDetails');
+const mobileDetailsBody = mobileDetails.querySelector('.mobile-details-body');
+const mobileDetailsMedia = window.matchMedia('(max-width:700px)');
+let detailsPopup = null;
+function syncMobileDetails(){
+ const show = mobileDetailsMedia.matches && !!detailsPopup;
+ mobileDetails.hidden = !show;
+ mobileDetails.parentElement.classList.toggle('details-open',show);
+ if(show){
+  const content = detailsPopup.getContent();
+  if(typeof content === 'string') mobileDetailsBody.innerHTML = content;
+  else if(content instanceof HTMLElement) mobileDetailsBody.replaceChildren(content.cloneNode(true));
+  else mobileDetailsBody.textContent = '';
+  mobileDetailsBody.scrollTop = 0;
+ } else mobileDetailsBody.replaceChildren();
+}
+map.on('popupopen', e=>{detailsPopup=e.popup;syncMobileDetails();});
+map.on('popupclose', e=>{if(detailsPopup===e.popup){detailsPopup=null;syncMobileDetails();}});
+mobileDetails.querySelector('button').addEventListener('click',()=>map.closePopup());
+mobileDetailsMedia.addEventListener('change',syncMobileDetails);
+
+</script>
+</body>
+</html>
